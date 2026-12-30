@@ -1,1 +1,18 @@
-/.vscode
+# Arquivos gerados na compilação
+test_ps4raylib/build/
+*.o
+*.elf
+*.oelf
+eboot.bin
+*.pkg
+pkg.gp4
+test_ps4raylibsce_sys/param.sfo
+
+# Binários proprietários do sistema PS4 (copiar do próprio toolchain)
+test_ps4raylib/sce_module/*.prx
+test_ps4raylib/sce_sys/about/right.sprx
+
+# Dumps de erro e configs locais
+core
+core.*
+.vscode/
