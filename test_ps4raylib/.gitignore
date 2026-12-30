@@ -1,0 +1,18 @@
+# Arquivos gerados na compilação
+build/
+*.o
+*.elf
+*.oelf
+eboot.bin
+*.pkg
+pkg.gp4
+sce_sys/param.sfo
+
+# Binários proprietários do sistema PS4 (copiar do próprio toolchain)
+sce_module/*.prx
+sce_sys/about/right.sprx
+
+# Dumps de erro e configs locais
+core
+core.*
+.vscode/
