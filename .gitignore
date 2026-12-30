@@ -6,7 +6,7 @@ test_ps4raylib/build/
 eboot.bin
 *.pkg
 pkg.gp4
-test_ps4raylibsce_sys/param.sfo
+test_ps4raylib/sce_sys/param.sfo
 
 # Binários proprietários do sistema PS4 (copiar do próprio toolchain)
 test_ps4raylib/sce_module/*.prx
