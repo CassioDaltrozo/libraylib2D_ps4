@@ -30,7 +30,7 @@ Allows compiling 2D games and tests in C using familiar Raylib functions (`InitW
 │   └── raylib_sdl.c      # C implementation over SDL2 (video, audio, input, camera)
 ├── test/                 # Isolated project to validate building and .pkg packaging
 │   ├── assets/           # Game resources packaged into /app0/assets/
-│   ├── sce_module/       # Optional: extra PRXs if required at runtime
+│   ├── sce_module/       # Mandatory: PRXs required at runtime
 │   ├── sce_sys/          # Package metadata (icon0.png, about/right.sprx, param.sfo)
 │   ├── src/
 │   │   └── main.c        # Smoke test
