@@ -95,9 +95,9 @@ make clean && make
 
 ### Important packaging details
 
-* **`sce_sys/`**: `param.sfo` is generated automatically by `PkgTool.Core` during `make`, but the `sce_sys/` directory must already exist (along with `icon0.png` and `about/right.sprx`).
-* **`CONTENT_ID`**: keep the exact same value in both `test/Makefile` and `test/gerar_gp4.py`.
-* **`sce_module/`**: keeping `libc.prx` and `libSceFios2.prx` is not mandatory if `eboot.bin` already resolves its dependencies statically. If PS4 `klog` reports a missing module at runtime, add only the required `.prx`.
+- **`sce_sys/`**: `param.sfo` is generated automatically by `PkgTool.Core` during `make`, but the `sce_sys/` directory must already exist (along with `icon0.png` and `about/right.sprx`).
+- **`CONTENT_ID`**: keep the exact same value in both `test/Makefile` and `test/gerar_gp4.py`.
+- **`sce_module/`**: keeping `libc.prx` and `libSceFios2.prx` is mandatory; avoid packing hidden files like `.gitkeep` inside `sce_sys/`, `sce_module/`, or `assets/`.
 
 ### Validation on the PS4 console
 
