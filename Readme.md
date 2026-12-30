@@ -84,12 +84,12 @@ Once installation is confirmed, the local temporary files (`*.o` and `*.a`) in t
 4. **Audio:**
    The wrapper automatically converts audio to `48 kHz / 16-bit / Stereo` via SDL2. When leaving scenes or exiting the game, call `UnloadMusicStream`, `UnloadSound`, and `CloseAudioDevice`.
 
-## Running the Test Project (`test/`)
+## Running the Test Project (`test_ps4raylib/`)
 
-The `test/` folder contains an independent `Makefile` responsible for generating `eboot.bin` and the `.pkg` (`IV0000-BREW00999_00-RAYLIB2DTEST0000.pkg`):
+The `test_ps4raylib/` folder contains an independent `Makefile` responsible for generating `eboot.bin` and the `.pkg` (`IV0000-BREW00999_00-RAYLIB2DTEST0000.pkg`):
 
 ```bash
-cd test
+cd test_ps4raylib
 make clean && make
 ```
 
