@@ -23,6 +23,13 @@ static int g_scr_w = 960, g_scr_h = 960;
 static bool g_curr_keys[KEY_COUNT] = {0}, g_prev_keys[KEY_COUNT] = {0};
 static bool g_curr_gp[4][GAMEPAD_BUTTON_COUNT] = {0}, g_prev_gp[4][GAMEPAD_BUTTON_COUNT] = {0};
 
+// Mouse virtual (analogico direito + R2/L2)
+#define CURSOR_SPEED 900.0f  // pixels por segundo
+static Vector2 g_mouse = {0}, g_mouse_prev = {0};
+static bool g_curr_mouse[3] = {0}, g_prev_mouse[3] = {0};
+static bool g_cursor_visible = false;
+static int g_cursor_shape = 0;
+
 static bool g_cam_active = false;
 static Camera2D g_cam = {0};
 
@@ -56,6 +63,7 @@ void InitWindow(int width, int height, const char *title) {
     for (int i = 0; i < SDL_NumJoysticks() && i < 4; i++) {
         g_pads[i] = SDL_JoystickOpen(i);
     }
+    g_mouse = g_mouse_prev = (Vector2){ width / 2.0f, height / 2.0f };
     g_start_time = g_last_time = SDL_GetPerformanceCounter();
 }
 
@@ -86,6 +94,66 @@ void BeginMode2D(Camera2D camera) {
 
 void EndMode2D(void) {
     g_cam_active = false;
+}
+
+static float stick_value(int axis) {
+    if (!g_pads[0]) return 0.0f;
+    float v = SDL_JoystickGetAxis(g_pads[0], axis) / 32767.0f;
+    float m = fabsf(v);
+    if (m < 0.18f) return 0.0f;            // zona morta
+    m = (m - 0.18f) / 0.82f;
+    if (m > 1.0f) m = 1.0f;
+    return copysignf(m * m, v);            // curva: mais precisao perto do centro
+}
+
+static void update_mouse(void) {
+    g_mouse_prev = g_mouse;
+    memcpy(g_prev_mouse, g_curr_mouse, sizeof(g_curr_mouse));
+
+    float dx = stick_value(2), dy = stick_value(3); // analogico direito
+    if (dx != 0.0f || dy != 0.0f) g_cursor_visible = true;
+    g_mouse.x = fminf(fmaxf(g_mouse.x + dx * CURSOR_SPEED * g_delta_time, 0.0f), (float)(g_scr_w - 1));
+    g_mouse.y = fminf(fmaxf(g_mouse.y + dy * CURSOR_SPEED * g_delta_time, 0.0f), (float)(g_scr_h - 1));
+
+    g_curr_mouse[0] = g_curr_gp[0][GAMEPAD_BUTTON_RIGHT_TRIGGER_2]; // esquerdo
+    g_curr_mouse[1] = g_curr_gp[0][GAMEPAD_BUTTON_LEFT_TRIGGER_2];  // direito
+}
+
+static void draw_cursor(void) {
+    if (!g_cursor_visible) return;
+    int x = (int)g_mouse.x, y = (int)g_mouse.y;
+    SDL_Rect dot = { x - 3, y - 3, 7, 7 };
+    switch (g_cursor_shape) {
+        case 2: // I-beam
+            SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
+            SDL_RenderDrawLine(g_renderer, x, y - 9, x, y + 9);
+            SDL_RenderDrawLine(g_renderer, x - 4, y - 9, x + 4, y - 9);
+            SDL_RenderDrawLine(g_renderer, x - 4, y + 9, x + 4, y + 9);
+            break;
+        case 3: // mira
+            SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
+            SDL_RenderDrawLine(g_renderer, x - 10, y, x + 10, y);
+            SDL_RenderDrawLine(g_renderer, x, y - 10, x, y + 10);
+            break;
+        case 4: // apontando (clicavel)
+            SDL_SetRenderDrawColor(g_renderer, 255, 161, 0, 255);
+            SDL_RenderFillRect(g_renderer, &dot);
+            break;
+        case 10: // nao permitido
+            SDL_SetRenderDrawColor(g_renderer, 230, 41, 55, 255);
+            SDL_RenderDrawLine(g_renderer, x - 8, y - 8, x + 8, y + 8);
+            SDL_RenderDrawLine(g_renderer, x - 8, y + 8, x + 8, y - 8);
+            break;
+        default: // seta branca com contorno preto
+            SDL_SetRenderDrawColor(g_renderer, 255, 255, 255, 255);
+            for (int i = 0; i < 16; i++)
+                SDL_RenderDrawLine(g_renderer, x, y + i, x + i * 2 / 3, y + i);
+            SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
+            SDL_RenderDrawLine(g_renderer, x, y, x, y + 16);
+            SDL_RenderDrawLine(g_renderer, x, y, x + 11, y + 16);
+            SDL_RenderDrawLine(g_renderer, x, y + 16, x + 11, y + 16);
+            break;
+    }
 }
 
 static void update_inputs(void) {
@@ -124,6 +192,8 @@ static void update_inputs(void) {
         g_curr_gp[p][GAMEPAD_BUTTON_MIDDLE_LEFT]      = SDL_JoystickGetButton(g_pads[p], 8) != 0; // Share
         g_curr_gp[p][GAMEPAD_BUTTON_MIDDLE_RIGHT]     = SDL_JoystickGetButton(g_pads[p], 9) != 0; // Options
     }
+
+    update_mouse();
 
     // Mapeia Controle 0 -> Teclado virtual padrao
     g_curr_keys[KEY_LEFT]  = g_curr_keys[KEY_A] = g_curr_gp[0][GAMEPAD_BUTTON_LEFT_FACE_LEFT];
@@ -164,7 +234,10 @@ float GetGamepadAxisMovement(int gp, int axis) {
 }
 
 void BeginDrawing(void) {}
-void EndDrawing(void) { SDL_RenderPresent(g_renderer); }
+void EndDrawing(void) {
+    draw_cursor();
+    SDL_RenderPresent(g_renderer);
+}
 
 void ClearBackground(Color c) {
     SDL_SetRenderDrawColor(g_renderer, c.r, c.g, c.b, c.a);
@@ -333,7 +406,17 @@ static const uint8_t *get_glyph_8x8(char c) {
     };
     if (c >= 'A' && c <= 'Z') return font[1 + (c - 'A')];
     if (c >= '0' && c <= '9') return font[27 + (c - '0')];
+    static const uint8_t extra[][8] = {
+        {0x00,0x00,0x00,0x00,0x00,0x18,0x18,0x30}, // ,
+        {0x3C,0x66,0x06,0x0C,0x18,0x00,0x18,0x00}, // ?
+        {0x00,0x18,0x18,0x7E,0x18,0x18,0x00,0x00}, // +
+        {0x62,0x66,0x0C,0x18,0x30,0x66,0x46,0x00}, // %
+    };
     switch (c) {
+        case ',': return extra[0];
+        case '?': return extra[1];
+        case '+': return extra[2];
+        case '%': return extra[3];
         case ':': return font[37];
         case '.': return font[38];
         case '-': return font[39];
@@ -379,10 +462,61 @@ const char *TextFormat(const char *text, ...) {
     return buf;
 }
 
+// Le um caractere UTF-8 (ASCII e Latin-1) e avanca o ponteiro
+static int next_char(const unsigned char **p) {
+    int c = *(*p)++;
+    if (c < 128) return c;
+    if ((c == 0xC2 || c == 0xC3) && (**p & 0xC0) == 0x80) return ((c & 0x1F) << 6) | (*(*p)++ & 0x3F);
+    while ((**p & 0xC0) == 0x80) (*p)++;
+    return ' ';
+}
+
+enum { ACC_NONE, ACC_AGUDO, ACC_GRAVE, ACC_CIRC, ACC_TIL, ACC_TREMA, ACC_CEDILHA };
+
+// Separa letra acentuada em letra base + acento
+static char split_accent(int c, int *acc) {
+    *acc = ACC_NONE;
+    if (c < 128) return (char)c;
+    if (c >= 0xE0) c -= 0x20;  // minusculas -> maiusculas
+    static const struct { unsigned char code; char base; unsigned char acc; } map[] = {
+        {0xC0,'A',ACC_GRAVE}, {0xC1,'A',ACC_AGUDO}, {0xC2,'A',ACC_CIRC}, {0xC3,'A',ACC_TIL},
+        {0xC7,'C',ACC_CEDILHA}, {0xC9,'E',ACC_AGUDO}, {0xCA,'E',ACC_CIRC}, {0xCD,'I',ACC_AGUDO},
+        {0xD3,'O',ACC_AGUDO}, {0xD4,'O',ACC_CIRC}, {0xD5,'O',ACC_TIL}, {0xDA,'U',ACC_AGUDO},
+        {0xDC,'U',ACC_TREMA},
+    };
+    for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
+        if (map[i].code == c) { *acc = map[i].acc; return map[i].base; }
+    }
+    return ' ';
+}
+
+// Pixels do acento em coordenadas da celula 8x8 (y negativo = acima da letra)
+static void draw_accent(int acc, float x, float y, float px, Color c) {
+    static const signed char pts[][4][2] = {
+        {{0}},
+        {{4,-1},{5,-2},{3,-1},{4,-2}},
+        {{3,-1},{2,-2},{4,-1},{3,-2}},
+        {{2,-1},{3,-2},{4,-2},{5,-1}},
+        {{2,-1},{3,-2},{4,-1},{5,-2}},
+        {{2,-2},{2,-2},{5,-2},{5,-2}},
+        {{4,7},{4,7},{3,8},{2,8}},
+    };
+    if (acc == ACC_NONE) return;
+    int s = (px < 1.0f) ? 1 : (int)ceilf(px);
+    SDL_SetRenderDrawColor(g_renderer, c.r, c.g, c.b, c.a);
+    for (int i = 0; i < 4; i++) {
+        SDL_Rect r = { (int)(x + pts[acc][i][0] * px), (int)(y + pts[acc][i][1] * px), s, s };
+        SDL_RenderFillRect(g_renderer, &r);
+    }
+}
+
 int MeasureText(const char *text, int fontSize) {
     if (!text) return 0;
     int scale = (fontSize / 8 < 1) ? 1 : fontSize / 8;
-    return (int)strlen(text) * 8 * scale;
+    const unsigned char *p = (const unsigned char *)text;
+    int n = 0;
+    while (*p) { next_char(&p); n++; }
+    return n * 8 * scale;
 }
 
 void DrawText(const char *text, int posX, int posY, int fontSize, Color c) {
@@ -392,13 +526,18 @@ void DrawText(const char *text, int posX, int posY, int fontSize, Color c) {
     SDL_SetTextureColorMod(g_font_tex, c.r, c.g, c.b);
     SDL_SetTextureAlphaMod(g_font_tex, c.a);
     int scale = (fontSize / 8 < 1) ? 1 : fontSize / 8;
-    int size = 8 * scale;
-    for (int i = 0; text[i] != '\0'; i++) {
-        unsigned char ch = (unsigned char)text[i];
+    float size = cam_s(8.0f * scale);
+    float x = cam_x((float)posX), y = cam_y((float)posY);
+    const unsigned char *p = (const unsigned char *)text;
+    while (*p) {
+        int acc;
+        unsigned char ch = (unsigned char)split_accent(next_char(&p), &acc);
         if (ch < 32 || ch >= 127) ch = 32;
         SDL_Rect src = { (ch - 32) * 8, 0, 8, 8 };
-        SDL_Rect dst = { posX + i * size, posY, size, size };
+        SDL_Rect dst = { (int)x, (int)y, (int)size, (int)size };
         SDL_RenderCopy(g_renderer, g_font_tex, &src, &dst);
+        draw_accent(acc, x, y, size / 8.0f, c);
+        x += size;
     }
 }
 
@@ -443,6 +582,21 @@ static SDL_AudioDeviceID g_audio_dev = 0;
 static ActiveVoice g_voices[MAX_ACTIVE_SOUNDS] = {0};
 static Music *g_current_music = NULL;
 
+// Musicas paradas pelo jogo: UpdateMusicStream nao deve reinicia-las
+#define MAX_STOPPED 8
+static const Uint8 *g_stopped[MAX_STOPPED] = {0};
+
+static bool is_stopped(const Uint8 *buf) {
+    for (int i = 0; i < MAX_STOPPED; i++) if (g_stopped[i] == buf) return true;
+    return false;
+}
+
+static void set_stopped(const Uint8 *buf, bool stopped) {
+    for (int i = 0; i < MAX_STOPPED; i++) if (g_stopped[i] == buf) g_stopped[i] = NULL;
+    if (!stopped) return;
+    for (int i = 0; i < MAX_STOPPED; i++) if (!g_stopped[i]) { g_stopped[i] = buf; return; }
+}
+
 static bool load_wav_converted(const char *fileName, Uint8 **out_buf, Uint32 *out_len) {
     char full[256];
     SDL_AudioSpec sp;
@@ -485,17 +639,83 @@ static bool load_wav_converted(const char *fileName, Uint8 **out_buf, Uint32 *ou
     return true;
 }
 
+static float g_music_volume = 0.5f;
+
+void SetMusicVolume(Music music, float volume) {
+    (void)music;
+    if (volume < 0.0f) volume = 0.0f;
+    if (volume > 1.0f) volume = 1.0f;
+    g_music_volume = volume;
+}
+
+Image LoadImage(const char *fileName) {
+    char full[256];
+    Image img = { NULL, 0, 0, 1, 0 };
+    int w = 0, h = 0, ch = 0;
+    unsigned char *px = stbi_load(ps4_path(fileName, full, sizeof(full)), &w, &h, &ch, 4);
+    if (!px) return img;
+    img.data = px;
+    img.width = w;
+    img.height = h;
+    return img;
+}
+
+void UnloadImage(Image image) {
+    if (image.data) {
+        free(image.data);
+    }
+}
+
+void ImageResize(Image *image, int newWidth, int newHeight) {
+    if (!image || !image->data || image->width <= 0 || image->height <= 0 || newWidth <= 0 || newHeight <= 0) return;
+
+    unsigned char *resized = (unsigned char *)malloc((size_t)newWidth * (size_t)newHeight * 4u);
+    if (!resized) return;
+
+    for (int y = 0; y < newHeight; y++) {
+        int sy = (y * image->height) / newHeight;
+        for (int x = 0; x < newWidth; x++) {
+            int sx = (x * image->width) / newWidth;
+            const unsigned char *src = image->data + ((size_t)sy * (size_t)image->width + (size_t)sx) * 4u;
+            unsigned char *dst = resized + ((size_t)y * (size_t)newWidth + (size_t)x) * 4u;
+            memcpy(dst, src, 4u);
+        }
+    }
+
+    free(image->data);
+    image->data = resized;
+    image->width = newWidth;
+    image->height = newHeight;
+}
+
+Texture2D LoadTextureFromImage(Image image) {
+    Texture2D t = { NULL, 0, 0 };
+    if (!image.data || image.width <= 0 || image.height <= 0 || !g_renderer) return t;
+
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormatFrom(
+        image.data, image.width, image.height, 32, image.width * 4, SDL_PIXELFORMAT_RGBA32
+    );
+    if (s) {
+        t.tex = SDL_CreateTextureFromSurface(g_renderer, s);
+        t.width = image.width;
+        t.height = image.height;
+        SDL_FreeSurface(s);
+    }
+    return t;
+}
+
 static void audio_callback(void *u, Uint8 *stream, int len) {
     (void)u;
     SDL_memset(stream, 0, (size_t)len);
 
-    if (g_current_music && g_current_music->playing && g_current_music->buf) {
+    if (g_current_music && g_current_music->playing && g_current_music->buf && g_current_music->len > 0) {
         int rem = len;
         Uint8 *dst = stream;
         while (rem > 0) {
             Uint32 av = g_current_music->len - g_current_music->pos;
             Uint32 ch = ((Uint32)rem < av) ? (Uint32)rem : av;
-            SDL_MixAudioFormat(dst, g_current_music->buf + g_current_music->pos, AUDIO_FMT, ch, SDL_MIX_MAXVOLUME / 2);
+            int music_vol = (int)(SDL_MIX_MAXVOLUME * g_music_volume);
+            SDL_MixAudioFormat(dst, g_current_music->buf + g_current_music->pos, AUDIO_FMT, ch, music_vol);
             g_current_music->pos += ch;
             dst += ch;
             rem -= (int)ch;
@@ -577,13 +797,16 @@ void UnloadMusicStream(Music m) {
     if (!m.buf) return;
     if (g_current_music && g_current_music->buf == m.buf) {
         StopMusicStream(m);
+        g_current_music = NULL;
     }
+    set_stopped(m.buf, false);
     SDL_free(m.buf);
 }
 
 void PlayMusicStream(Music m) {
     if (!m.buf || g_audio_dev == 0) return;
     static Music trk;
+    set_stopped(m.buf, false);
     SDL_LockAudioDevice(g_audio_dev);
     trk = m;
     trk.playing = true;
@@ -592,10 +815,10 @@ void PlayMusicStream(Music m) {
 }
 
 void StopMusicStream(Music m) {
-    (void)m;
-    if (g_audio_dev == 0) return;
+    if (!m.buf || g_audio_dev == 0) return;
+    set_stopped(m.buf, true);
     SDL_LockAudioDevice(g_audio_dev);
-    if (g_current_music) {
+    if (g_current_music && g_current_music->buf == m.buf) {
         g_current_music->playing = false;
         g_current_music->pos = 0;
     }
@@ -603,7 +826,7 @@ void StopMusicStream(Music m) {
 }
 
 void UpdateMusicStream(Music m) {
-    if (!m.buf || g_audio_dev == 0) return;
+    if (!m.buf || g_audio_dev == 0 || is_stopped(m.buf)) return;
     if (!g_current_music || g_current_music->buf != m.buf || !g_current_music->playing) {
         PlayMusicStream(m);
     }
@@ -644,3 +867,26 @@ void ResetMapCache(void) {
         g_map_cache = NULL;
     }
 }
+
+void DrawTextureEx(Texture2D texture, Vector2 position, float rotation, float scale, Color tint) {
+    Rectangle src = { 0.0f, 0.0f, (float)texture.width, (float)texture.height };
+    Rectangle dst = { position.x, position.y, (float)texture.width * scale, (float)texture.height * scale };
+    DrawTexturePro(texture, src, dst, (Vector2){ 0.0f, 0.0f }, rotation, tint);
+}
+
+Vector2 GetMousePosition(void) { return g_mouse; }
+int GetMouseX(void) { return (int)g_mouse.x; }
+int GetMouseY(void) { return (int)g_mouse.y; }
+Vector2 GetMouseDelta(void) { return (Vector2){ g_mouse.x - g_mouse_prev.x, g_mouse.y - g_mouse_prev.y }; }
+void SetMousePosition(int x, int y) { g_mouse = g_mouse_prev = (Vector2){ (float)x, (float)y }; }
+
+bool IsMouseButtonDown(int b)     { return b >= 0 && b < 3 && g_curr_mouse[b]; }
+bool IsMouseButtonUp(int b)       { return !IsMouseButtonDown(b); }
+bool IsMouseButtonPressed(int b)  { return b >= 0 && b < 3 && g_curr_mouse[b] && !g_prev_mouse[b]; }
+bool IsMouseButtonReleased(int b) { return b >= 0 && b < 3 && !g_curr_mouse[b] && g_prev_mouse[b]; }
+float GetMouseWheelMove(void) { return 0.0f; }
+
+void SetMouseCursor(int cursor) { g_cursor_shape = cursor; }
+void ShowCursor(void) { g_cursor_visible = true; }
+void HideCursor(void) { g_cursor_visible = false; }
+bool IsCursorHidden(void) { return !g_cursor_visible; }

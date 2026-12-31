@@ -170,4 +170,43 @@ void EndMapCache(void);
 bool DrawMapCache(void);
 void ResetMapCache(void);
 
+
+//MORE EXTRAS
+typedef struct Image {
+    unsigned char *data;
+    int width;
+    int height;
+    int mipmaps;
+    int format;
+} Image;
+
+Image LoadImage(const char *fileName);
+void ImageResize(Image *image, int newWidth, int newHeight);
+void UnloadImage(Image image);
+Texture2D LoadTextureFromImage(Image image);
+void SetMusicVolume(Music music, float volume);
+
+void DrawTextureEx(Texture2D texture, Vector2 position, float rotation, float scale, Color tint);
+Vector2 GetMousePosition(void);
+
+// --- MOUSE VIRTUAL (ANALÓGICO DIREITO + R2/L2) ---
+enum { MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE };
+enum { MOUSE_CURSOR_DEFAULT = 0, MOUSE_CURSOR_ARROW = 1, MOUSE_CURSOR_IBEAM = 2,
+       MOUSE_CURSOR_CROSSHAIR = 3, MOUSE_CURSOR_POINTING_HAND = 4,
+       MOUSE_CURSOR_NOT_ALLOWED = 10 };
+
+int GetMouseX(void);
+int GetMouseY(void);
+Vector2 GetMouseDelta(void);
+void SetMousePosition(int x, int y);
+bool IsMouseButtonDown(int button);
+bool IsMouseButtonUp(int button);
+bool IsMouseButtonPressed(int button);
+bool IsMouseButtonReleased(int button);
+float GetMouseWheelMove(void);
+void SetMouseCursor(int cursor);
+void ShowCursor(void);
+void HideCursor(void);
+bool IsCursorHidden(void);
+
 #endif
